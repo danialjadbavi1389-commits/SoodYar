@@ -1,0 +1,46 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+      - name: Find and unzip project
+        run: |
+          ZIP=$(find . -maxdepth 2 -iname '*.zip' | sort -V | tail -n 1)
+          SRC=.
+          if [ -n "$ZIP" ]; then
+            echo "Zip found: $ZIP"
+            unzip -q -o "$ZIP" -d work
+            SRC=work
+          fi
+          SETTINGS=$(find "$SRC" -name settings.gradle.kts -not -path '*/__MACOSX/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::Project not found. Upload the SoodYar zip to the repository."
+            ls -laR
+            exit 1
+          fi
+          DIR=$(dirname "$SETTINGS")
+          echo "DIR=$DIR" >> "$GITHUB_ENV"
+          mkdir -p "$DIR/app/src/main/assets/fonts"
+          find . -maxdepth 2 -name 'Vazirmatn-*.ttf' -exec cp {} "$DIR/app/src/main/assets/fonts/" \;
+      - name: Build APK
+        run: gradle -p "$DIR" :app:assembleDebug --stacktrace
+      - name: Collect APK
+        run: |
+          mkdir -p apk
+          cp "$DIR"/app/build/outputs/apk/debug/*.apk apk/SoodYar-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SoodYar-debug
+          path: apk/SoodYar-debug.apk
+          if-no-files-found: error
